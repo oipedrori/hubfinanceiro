@@ -105,7 +105,10 @@ Preencha o objeto conforme o esquema JSON estrito. Proibido campos nulos ou vazi
     }
     
     const cleanText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(cleanText);
+    let parsed = extractFirstJSON(cleanText);
+    if (!parsed) {
+      parsed = JSON.parse(cleanText);
+    }
     
     // Adapta para o formato esperado pelo Zimbroo (intent e array de itens)
     return {
