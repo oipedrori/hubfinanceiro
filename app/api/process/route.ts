@@ -9,6 +9,17 @@ import {
   findDatabaseByName
 } from '@/lib/notionClient';
 import { extrairValorRotulado } from '@/lib/valor';
+import { createHash, timingSafeEqual } from 'crypto';
+
+// TEMPORÁRIO (só nesta branch de teste, remover antes de qualquer merge):
+// permite rodar o dryRun com um token de teste descartável, sem a chave
+// real de nenhum cliente. Só o hash do token fica no código.
+const TEST_TOKEN_HASH = '1101c8c33e4e5084cc68d4481fd56073d7c41381c385ea37eb803dcbe37bf707';
+function isTestDryRun(body: any): boolean {
+  if (!body?.dryRun || typeof body?.testToken !== 'string') return false;
+  const hash = createHash('sha256').update(body.testToken).digest();
+  return timingSafeEqual(hash, Buffer.from(TEST_TOKEN_HASH, 'hex'));
+}
 
 // ── Detector de SALDO: resposta fixa sem IA (Atalho rápido) ──
 function isSaldoQuery(text: string): boolean {
@@ -32,8 +43,23 @@ export async function POST(request: Request) {
     const secretKey = body.secretKey;
     const text = (body.text || body.message || '').trim();
 
-    if (!secretKey || !text) {
+    const testDryRun = isTestDryRun(body);
+    if (!text || (!secretKey && !testDryRun)) {
       return NextResponse.json({ success: false, message: 'Dados insuficientes. Certifique-se de enviar a chave e a mensagem.' }, { status: 400 });
+    }
+
+    // Dry-run com token de teste: classifica sem cliente e sem Notion.
+    if (testDryRun) {
+      const inicio = Date.now();
+      const aiResult = await parseFinancialText(text);
+      return NextResponse.json({
+        success: true,
+        dryRun: true,
+        modelo: 'gemini-3.5-flash-lite',
+        tempoMs: Date.now() - inicio,
+        valorRotulado: extrairValorRotulado(text),
+        aiResult,
+      });
     }
 
     const customerRes = await getCustomerBySecretKey(secretKey);
