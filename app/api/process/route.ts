@@ -8,6 +8,7 @@ import {
   deleteLastTransaction,
   findDatabaseByName
 } from '@/lib/notionClient';
+import { extrairValorRotulado } from '@/lib/valor';
 
 // ── Detector de SALDO: resposta fixa sem IA (Atalho rápido) ──
 function isSaldoQuery(text: string): boolean {
@@ -195,6 +196,33 @@ export async function POST(request: Request) {
 
     // CASO: LANÇAMENTO (Multi-Item)
     console.log(`🤖 Lançamento detectado (${aiResult.itens?.length || 0} itens).`);
+
+    // ── TRAVA ANTI-ZERO ──
+    // O atalho do Apple Pay envia o valor exato numa linha "Valor: R$ X,XX".
+    // Esse número manda mais que o valor interpretado pela IA, que às vezes
+    // devolve 0 mesmo com o valor rotulado no texto.
+    const valorRotulado = extrairValorRotulado(cleanText);
+    if (valorRotulado !== null && Array.isArray(aiResult.itens) && aiResult.itens.length === 1) {
+      if (Number(aiResult.itens[0].valor) !== valorRotulado) {
+        console.log(`💸 Valor rotulado (${valorRotulado}) substituindo o valor da IA (${aiResult.itens[0].valor}).`);
+      }
+      aiResult.itens[0].valor = valorRotulado;
+    }
+
+    // Sem valor positivo confirmado, não lança nada: melhor avisar o usuário
+    // do que criar um registro zerado em silêncio no Notion.
+    if (!Array.isArray(aiResult.itens) || aiResult.itens.length === 0) {
+      return NextResponse.json({ success: false, message: '⚠️ Não consegui identificar a movimentação, então não lancei nada no Notion. Tenta de novo informando o valor.' }, { status: 422 });
+    }
+    for (const item of aiResult.itens) {
+      const valor = Number(item.valor);
+      if (!Number.isFinite(valor) || valor <= 0) {
+        console.log(`🛑 Lançamento bloqueado pela trava anti-zero: valor inválido (${item.valor}) em "${item.descricao || 'sem descrição'}".`);
+        return NextResponse.json({ success: false, message: '⚠️ Não consegui identificar o valor dessa movimentação, então não lancei nada no Notion. Tenta de novo informando o valor.' }, { status: 422 });
+      }
+      item.valor = valor;
+    }
+
     let successCount = 0;
     let lastSummary = '';
     const isDespesa = aiResult.intent === 'despesa';
