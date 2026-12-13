@@ -180,9 +180,15 @@ export async function addTransactionToClientNotion(clientAccessToken: string, wo
     wasSearched = true;
   }
 
+  // Trava anti-zero: nunca criar registro com valor zerado ou inválido.
+  const valor = Number(transactionData.valor);
+  if (!Number.isFinite(valor) || valor <= 0) {
+    throw new Error('Valor inválido: lançamento bloqueado para não criar registro zerado no Notion.');
+  }
+
   const properties: any = {
     'Descrição': { title: [ { text: { content: transactionData.descricao || 'Nova Transação' } } ] },
-    'Valor': { number: transactionData.valor || 0 },
+    'Valor': { number: valor },
     'Data': { date: { start: transactionData.data } }
   };
 
