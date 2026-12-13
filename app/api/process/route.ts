@@ -56,6 +56,22 @@ export async function POST(request: Request) {
     let despesasDbId = cachedDespesasId;
     let receitasDbId = cachedReceitasId;
 
+    // ── MODO DE TESTE (dryRun): classifica e devolve o resultado da IA
+    // sem gravar nada no Notion. Exige a mesma chave válida do uso normal.
+    if (body.dryRun) {
+      console.log(`🧪 Dry-run de classificação para: ${name} -> "${text}"`);
+      const inicio = Date.now();
+      const aiResult = await parseFinancialText(text);
+      return NextResponse.json({
+        success: true,
+        dryRun: true,
+        modelo: 'gemini-3.5-flash-lite',
+        tempoMs: Date.now() - inicio,
+        valorRotulado: extrairValorRotulado(text),
+        aiResult,
+      });
+    }
+
     // ── INTERCEPTAÇÃO DE VERIFICAÇÃO DE CONEXÃO (Retorna IDs e nomes das databases) ──
     if (body.isVerification) {
       console.log(`🔍 Verificando conexão e buscando databases para: ${name}`);
