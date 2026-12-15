@@ -10,6 +10,7 @@ import {
 } from '@/lib/notionClient';
 import { extrairValorRotulado } from '@/lib/valor';
 
+
 // ── Detector de SALDO: resposta fixa sem IA (Atalho rápido) ──
 function isSaldoQuery(text: string): boolean {
   const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Dados insuficientes. Certifique-se de enviar a chave e a mensagem.' }, { status: 400 });
     }
 
+
     const customerRes = await getCustomerBySecretKey(secretKey);
     if (!customerRes || !customerRes.data || customerRes.status === 'blocked') {
       return NextResponse.json({ success: false, message: customerRes?.reason || 'Chave de acesso inválida ou bloqueada.' }, { status: 403 });
@@ -55,6 +57,22 @@ export async function POST(request: Request) {
     let balancetesDbId = cachedBalancetesId;
     let despesasDbId = cachedDespesasId;
     let receitasDbId = cachedReceitasId;
+
+    // ── MODO DE TESTE (dryRun): classifica e devolve o resultado da IA
+    // sem gravar nada no Notion. Exige a mesma chave válida do uso normal.
+    if (body.dryRun) {
+      console.log(`🧪 Dry-run de classificação para: ${name} -> "${text}"`);
+      const inicio = Date.now();
+      const aiResult = await parseFinancialText(text);
+      return NextResponse.json({
+        success: true,
+        dryRun: true,
+        modelo: 'gemini-3.5-flash-lite',
+        tempoMs: Date.now() - inicio,
+        valorRotulado: extrairValorRotulado(text),
+        aiResult,
+      });
+    }
 
     // ── INTERCEPTAÇÃO DE VERIFICAÇÃO DE CONEXÃO (Retorna IDs e nomes das databases) ──
     if (body.isVerification) {

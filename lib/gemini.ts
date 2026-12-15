@@ -63,8 +63,10 @@ CAMINHO 2: REGISTRO DE RECEITA
 
 Preencha o objeto conforme o esquema JSON estrito. Proibido campos nulos ou vazios. Use deduções acima.`;
 
-  const model = genAI.getGenerativeModel({ 
-    model: "models/gemma-4-26b-a4b-it",
+  const model = genAI.getGenerativeModel({
+    // TESTE: Flash-Lite gratuito no lugar do Gemma só na classificação.
+    // O conselho financeiro (generateFinancialAdvice) continua no Gemma.
+    model: "models/gemini-3.5-flash-lite",
     systemInstruction,
     generationConfig: { 
       responseMimeType: "application/json",
@@ -123,7 +125,7 @@ Preencha o objeto conforme o esquema JSON estrito. Proibido campos nulos ou vazi
       _tokensUsed: (await result.response).usageMetadata?.totalTokenCount || 0
     };
   } catch (err) {
-    console.error("Erro no Gemma Fast Classifier:", err);
+    console.error("Erro no classificador Flash-Lite:", err);
     throw new Error('Falha na classificação da IA.');
   }
 }
